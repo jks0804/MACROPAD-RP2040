@@ -187,6 +187,27 @@ if LED_TIMEOUT > 0:
 else:
     autoleds = None
 
+
+def _is_sleeping():
+    # Combined-sleep state: both the screen and the LEDs are currently off.
+    # A key/encoder-button press in this state is treated as wake-only so
+    # the user doesn't accidentally fire a macro on a darkened key.
+    return (autoscreen is not None and not autoscreen.on
+            and autoleds is not None and not autoleds.on)
+
+
+def _wake():
+    # Reset both inactivity timers and run any pending wake handlers now,
+    # so the display/LEDs are restored before any follow-up code (e.g.
+    # an app switch) tries to draw to them.
+    if autoscreen is not None:
+        autoscreen.update_active()
+        autoscreen.poll()
+    if autoleds is not None:
+        autoleds.update_active()
+        autoleds.poll()
+
+
 # Set up displayio group with all the labels
 group = displayio.Group()
 for key_index in range(12):
@@ -287,10 +308,9 @@ while True:
     # Read encoder position. If it's changed, switch apps.
     position = macropad.encoder
     if position != last_position:
-        if autoscreen is not None:
-            autoscreen.update_active()
-        if autoleds is not None:
-            autoleds.update_active()
+        # Encoder rotation is a local navigation action (no USB commands
+        # sent to the host), so we wake but still let it switch apps.
+        _wake()
         whichframe = 0
         app_index = position % len(apps)
         # Cancel any held motion across app switches so the cursor doesn't
@@ -308,11 +328,11 @@ while True:
     macropad.encoder_switch_debounced.update()
     encoder_switch = macropad.encoder_switch_debounced.pressed
     if encoder_switch != last_encoder_switch:
-        if autoscreen is not None:
-            autoscreen.update_active()
-        if autoleds is not None:
-            autoleds.update_active()
+        sleeping = _is_sleeping()
+        _wake()
         last_encoder_switch = encoder_switch
+        if sleeping and encoder_switch:
+            continue  # press-to-wake: don't fire 13th macro on a dark pad
         if len(apps[app_index].macros) < 13:
             continue  # No 13th macro, just resume main loop
         key_number = 12  # else process below as 13th macro
@@ -321,10 +341,10 @@ while True:
         event = macropad.keys.events.get()
         if not event or event.key_number >= len(apps[app_index].macros):
             continue  # No key events, or no corresponding macro, resume loop
-        if autoscreen is not None:
-            autoscreen.update_active()
-        if autoleds is not None:
-            autoleds.update_active()
+        sleeping = _is_sleeping()
+        _wake()
+        if sleeping and event.pressed:
+            continue  # press-to-wake: don't fire macro on a dark pad
         key_number = event.key_number
         pressed = event.pressed
     # If code reaches here, a key or the encoder button WAS pressed/released
