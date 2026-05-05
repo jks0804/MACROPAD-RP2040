@@ -31,7 +31,7 @@ ICON_DURATION = 1  # show icon for 1 second
 FRAME_DURATION = 0.05
 BRIGHTNESS = 0.1  # Set the Brighness of the RGB LEDs can be varied between 0.0 (OFF) and 1.0 (100%)
 SCREEN_TIMEOUT = 5  # Minutes of inactivity before screen sleeps. Set to 0 to disable.
-LED_TIMEOUT = 3  # Minutes of inactivity before key LEDs turn off. Set to 0 to disable.
+LED_TIMEOUT = 360  # Minutes of inactivity before key LEDs turn off. Set to 0 to disable.
 
 # IMAGE ANIMATION ----------------------
 
@@ -128,6 +128,7 @@ class App:
                 macropad.pixels[i] = self.macros[i][0]
             else:  # Key not in use, no label or LED
                 macropad.pixels[i] = 0
+        _apply_jiggler_indicator(self)
         macropad.pixels.show()
         # show/animate the icon
         result = display_image(self.icon)
@@ -164,9 +165,23 @@ else:
     autoscreen = None
 
 
+def _apply_jiggler_indicator(app_obj):
+    # Overwrite the indicator pixel with the jiggler's "on" color when the
+    # jiggler is enabled and we are on the app that owns the toggle key.
+    # Caller is responsible for pixels.show().
+    if not getattr(macropad, "_jiggler_enabled", False):
+        return
+    if app_obj.name != getattr(macropad, "_jiggler_app_name", None):
+        return
+    idx = getattr(macropad, "_jiggler_indicator_index", -1)
+    if 0 <= idx < 12:
+        macropad.pixels[idx] = getattr(macropad, "_jiggler_indicator_color", 0)
+
+
 def _leds_off():
     for i in range(12):
         macropad.pixels[i] = 0
+    _apply_jiggler_indicator(apps[app_index])
     macropad.pixels.show()
 
 
@@ -176,6 +191,7 @@ def _leds_on():
             macropad.pixels[i] = apps[app_index].macros[i][0]
         else:
             macropad.pixels[i] = 0
+    _apply_jiggler_indicator(apps[app_index])
     macropad.pixels.show()
 
 
@@ -295,6 +311,22 @@ while True:
         autoscreen.poll()
     if autoleds is not None:
         autoleds.poll()
+    # Mouse jiggler tick. Macros (e.g. macros/1mouse.py) enable this by
+    # setting attributes on `macropad`; we stay inert until they do.
+    if getattr(macropad, "_jiggler_enabled", False):
+        now = time.monotonic()
+        if now >= macropad._jiggler_next:
+            d = macropad._jiggler_dir
+            macropad.mouse.move(macropad._jiggler_distance * d, 0, 0)
+            macropad._jiggler_dir = -d
+            macropad._jiggler_next = now + macropad._jiggler_interval
+        # Treat the device as continuously active while jiggling, so the
+        # screen/LED auto-off timers don't fire. Manual {'display': ...}
+        # macros bypass these timers and still work as expected.
+        if autoscreen is not None:
+            autoscreen.update_active()
+        if autoleds is not None:
+            autoleds.update_active()
     # Repeat motion for any held mouse-direction keys.
     if held_motions:
         for motion_list in held_motions.values():
@@ -442,4 +474,5 @@ while True:
         macropad.consumer_control.release()
         if key_number < 12:  # No pixel for encoder button
             macropad.pixels[key_number] = apps[app_index].macros[key_number][0]
+            _apply_jiggler_indicator(apps[app_index])
             macropad.pixels.show()
