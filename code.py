@@ -343,6 +343,11 @@ while True:
         # Encoder rotation is a local navigation action (no USB commands
         # sent to the host), so we wake but still let it switch apps.
         _wake()
+        # Also force the display awake so cycling apps is visible even if
+        # it was manually slept via a {'display': 'off'|'toggle'} macro
+        # (those bypass autoscreen, so _wake alone doesn't restore it).
+        if not display_sleeper.is_awake:
+            display_sleeper.wake()
         whichframe = 0
         app_index = position % len(apps)
         # Cancel any held motion across app switches so the cursor doesn't
