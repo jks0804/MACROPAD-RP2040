@@ -31,6 +31,7 @@ ICON_DURATION = 1  # show icon for 1 second
 FRAME_DURATION = 0.05
 BRIGHTNESS = 0.1  # Set the Brighness of the RGB LEDs can be varied between 0.0 (OFF) and 1.0 (100%)
 SCREEN_TIMEOUT = 5  # Minutes of inactivity before screen sleeps. Set to 0 to disable.
+LED_TIMEOUT = 3  # Minutes of inactivity before key LEDs turn off. Set to 0 to disable.
 
 # IMAGE ANIMATION ----------------------
 
@@ -162,6 +163,30 @@ if SCREEN_TIMEOUT > 0:
 else:
     autoscreen = None
 
+
+def _leds_off():
+    for i in range(12):
+        macropad.pixels[i] = 0
+    macropad.pixels.show()
+
+
+def _leds_on():
+    for i in range(12):
+        if i < len(apps[app_index].macros):
+            macropad.pixels[i] = apps[app_index].macros[i][0]
+        else:
+            macropad.pixels[i] = 0
+    macropad.pixels.show()
+
+
+# Set up key-LED timeout. LED_TIMEOUT == 0 disables the auto-off behavior.
+if LED_TIMEOUT > 0:
+    autoleds = AutoOffScreen(60 * LED_TIMEOUT)
+    autoleds.handle_on = _leds_on
+    autoleds.handle_off = _leds_off
+else:
+    autoleds = None
+
 # Set up displayio group with all the labels
 group = displayio.Group()
 for key_index in range(12):
@@ -247,6 +272,8 @@ MOTION_TICK = 0.02  # seconds between repeats while a motion key is held
 while True:
     if autoscreen is not None:
         autoscreen.poll()
+    if autoleds is not None:
+        autoleds.poll()
     # Repeat motion for any held mouse-direction keys.
     if held_motions:
         for motion_list in held_motions.values():
@@ -262,6 +289,8 @@ while True:
     if position != last_position:
         if autoscreen is not None:
             autoscreen.update_active()
+        if autoleds is not None:
+            autoleds.update_active()
         whichframe = 0
         app_index = position % len(apps)
         # Cancel any held motion across app switches so the cursor doesn't
@@ -281,6 +310,8 @@ while True:
     if encoder_switch != last_encoder_switch:
         if autoscreen is not None:
             autoscreen.update_active()
+        if autoleds is not None:
+            autoleds.update_active()
         last_encoder_switch = encoder_switch
         if len(apps[app_index].macros) < 13:
             continue  # No 13th macro, just resume main loop
@@ -292,6 +323,8 @@ while True:
             continue  # No key events, or no corresponding macro, resume loop
         if autoscreen is not None:
             autoscreen.update_active()
+        if autoleds is not None:
+            autoleds.update_active()
         key_number = event.key_number
         pressed = event.pressed
     # If code reaches here, a key or the encoder button WAS pressed/released
