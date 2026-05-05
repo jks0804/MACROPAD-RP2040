@@ -30,7 +30,7 @@ DEFAULT_IMAGE = f"{IMAGES_FOLDER}/default_animation.bmp"
 ICON_DURATION = 1  # show icon for 1 second
 FRAME_DURATION = 0.05
 BRIGHTNESS = 0.1  # Set the Brighness of the RGB LEDs can be varied between 0.0 (OFF) and 1.0 (100%)
-TIMEOUT = 7  # Minutes until screen is put to sleep
+SCREEN_TIMEOUT = 5  # Minutes of inactivity before screen sleeps. Set to 0 to disable.
 
 # IMAGE ANIMATION ----------------------
 
@@ -152,10 +152,15 @@ macropad.display.auto_refresh = False
 macropad.pixels.auto_write = False
 firsttime = False
 macropad.pixels.brightness = BRIGHTNESS  # Set RGB LEDs brightness from config at top
-# Set up timeout
-autoscreen = AutoOffScreen(15 * 60)
 # Use a mangled copy of the SH1107 python driver to add sleep ability to display.
 display_sleeper = SH1107_Wrapper(macropad.display)
+# Set up screen-sleep timeout. SCREEN_TIMEOUT == 0 disables the auto-off behavior.
+if SCREEN_TIMEOUT > 0:
+    autoscreen = AutoOffScreen(60 * SCREEN_TIMEOUT)
+    autoscreen.handle_on = display_sleeper.wake
+    autoscreen.handle_off = display_sleeper.sleep
+else:
+    autoscreen = None
 
 # Set up displayio group with all the labels
 group = displayio.Group()
@@ -239,8 +244,9 @@ held_motions = {}
 MOTION_TICK = 0.02  # seconds between repeats while a motion key is held
 
 # MAIN LOOP ----------------------------
-autoscreen = AutoOffScreen(60 * TIMEOUT)
 while True:
+    if autoscreen is not None:
+        autoscreen.poll()
     # Repeat motion for any held mouse-direction keys.
     if held_motions:
         for motion_list in held_motions.values():
@@ -254,6 +260,8 @@ while True:
     # Read encoder position. If it's changed, switch apps.
     position = macropad.encoder
     if position != last_position:
+        if autoscreen is not None:
+            autoscreen.update_active()
         whichframe = 0
         app_index = position % len(apps)
         # Cancel any held motion across app switches so the cursor doesn't
@@ -271,6 +279,8 @@ while True:
     macropad.encoder_switch_debounced.update()
     encoder_switch = macropad.encoder_switch_debounced.pressed
     if encoder_switch != last_encoder_switch:
+        if autoscreen is not None:
+            autoscreen.update_active()
         last_encoder_switch = encoder_switch
         if len(apps[app_index].macros) < 13:
             continue  # No 13th macro, just resume main loop
@@ -280,6 +290,8 @@ while True:
         event = macropad.keys.events.get()
         if not event or event.key_number >= len(apps[app_index].macros):
             continue  # No key events, or no corresponding macro, resume loop
+        if autoscreen is not None:
+            autoscreen.update_active()
         key_number = event.key_number
         pressed = event.pressed
     # If code reaches here, a key or the encoder button WAS pressed/released
