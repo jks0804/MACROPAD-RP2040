@@ -203,6 +203,11 @@ if LED_TIMEOUT > 0:
 else:
     autoleds = None
 
+# Expose to macros (e.g. macros/9pomodoro.py) a way to restore current-app
+# pixel colors after they've temporarily painted over the LEDs (e.g. visual
+# timer / celebration animation). _leds_on already does exactly this.
+macropad._refresh_app_pixels = _leds_on
+
 
 def _is_sleeping():
     # Combined-sleep state: both the screen and the LEDs are currently off.
@@ -327,6 +332,11 @@ while True:
             autoscreen.update_active()
         if autoleds is not None:
             autoleds.update_active()
+    # Pomodoro tick (registered on macropad by macros/9pomodoro.py once the
+    # user first presses one of its keys). Stays inert until then.
+    pomo_tick = getattr(macropad, "_pomo_tick", None)
+    if pomo_tick is not None:
+        pomo_tick(macropad, group, apps[app_index].name)
     # Repeat motion for any held mouse-direction keys.
     if held_motions:
         for motion_list in held_motions.values():
